@@ -1,0 +1,27 @@
+{
+  "country": "sg",
+  "currency": "SGD",
+  "minor_unit_scale": 100,
+  "checked_on": "2026-12-03",
+  "rules": [
+    {
+      "id": "SG-GST-RATE-001",
+      "what_it_decides": "Standard GST rate in basis points applied to taxable net settlement value",
+      "values": {
+        "rate_bps": 900,
+        "rounding_mode": "half_up_minor_unit"
+      },
+      "source_url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/current-gst-rates",
+      "checked_on": "2026-12-03"
+    },
+    {
+      "id": "SG-SIMPLIFIED-INVOICE-002",
+      "what_it_decides": "Gross total threshold in minor units above which full tax invoice accounting is mandatory",
+      "values": {
+        "max_simplified_total_minor": 100000
+      },
+      "source_url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/invoicing-price-display-and-record-keeping/invoicing-customers",
+      "checked_on": "2026-12-03"
+    }
+  ]
+}
