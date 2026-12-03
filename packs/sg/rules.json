@@ -22,6 +22,24 @@
       },
       "source_url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/invoicing-price-display-and-record-keeping/invoicing-customers",
       "checked_on": "2026-12-03"
+    },
+    {
+      "id": "SG-GST-METHODS-003",
+      "what_it_decides": "Acceptable tax invoice calculation methods: apply rate item-by-item then sum or apply rate to subtotal",
+      "values": {
+        "supported_methods": ["subtotal", "item_by_item"]
+      },
+      "source_url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/invoicing-price-display-and-record-keeping/invoicing-customers",
+      "checked_on": "2026-12-03"
+    },
+    {
+      "id": "SG-CREDIT-NOTE-004",
+      "what_it_decides": "Credit note reduces original supply value and output tax by exact net and tax amounts at 9% GST",
+      "values": {
+        "credit_note_reversal": true
+      },
+      "source_url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/invoicing-price-display-and-record-keeping/invoicing-customers",
+      "checked_on": "2026-12-03"
     }
   ]
 }
