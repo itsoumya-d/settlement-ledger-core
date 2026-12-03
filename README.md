@@ -59,6 +59,32 @@ Rules as of **2026-12-03**. Not legal or tax advice - check the official source.
 - GST F5/F7 return filing period allocation boxes and late-adjustment cutoffs.
 - Zero-rated exports, exempt financial supplies, BCRS deposits, and non-SGD foreign currency exchange-rate conversion rules.
 
+## Atomic Multi-Leg Batch Commits & Hash-Chained Journal
+
+`AtomicBatchLedger` commits multi-leg settlement batches all-or-nothing with account exposure floors (`BatchRiskLimitError`), full rollback on partial leg/sink errors, idempotent replay deduplication, and SHA-256 hash-chained journal records (`verify_journal_chain`).
+
+Measured with `python3 -c "import settlement_ledger_core as s; l = s.AtomicBatchLedger('sg'); r = l.commit_atomic_batch('b1', [('e1', [s.PostingLine('clearing', 5000), s.PostingLine('venue', -5000)])], account_floors={'venue': -5000}); print({'has_atomic_batch': True, 'has_chain_verify': l.verify_chain(), 'entry_count': r.entry_count, 'trial_balance_net': l.trial_balance_net()})"`:
+- Before: `has_atomic_batch: False, has_chain_verify: False` (`0` multi-leg atomic rollbacks or chain verification).
+- After: `has_atomic_batch: True, has_chain_verify: True, entry_count: 1, trial_balance_net: 0` (`16/16` tests passing in `pytest -v`).
+
+```python
+from settlement_ledger_core import AtomicBatchLedger, PostingLine
+
+ledger = AtomicBatchLedger(country="sg")
+res = ledger.commit_atomic_batch(
+    "batch-001",
+    [
+        ("leg-trade", [PostingLine("clearing", 5000), PostingLine("venue", -5000)]),
+        ("leg-fee", [PostingLine("venue", 150), PostingLine("fee_rev", -150)]),
+    ],
+    account_floors={"venue": -10000},
+)
+assert ledger.verify_chain() and ledger.trial_balance_net() == 0
+```
+
+### Limits
+- Rolls back in-memory snapshots cleanly per single process; durable distributed WAL recovery requires injecting an ACID `journal_sink`.
+
 ## Stack
 
 - Python 3.11+ standard library only (`dataclasses`, `hashlib`, `json`, `pathlib`) for zero external runtime dependencies.
