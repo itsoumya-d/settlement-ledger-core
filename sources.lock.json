@@ -1,0 +1,16 @@
+{
+  "sources": [
+    {
+      "country": "sg",
+      "rule_id": "SG-GST-RATE-001",
+      "source_url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/current-gst-rates",
+      "checked_on": "2026-12-03"
+    },
+    {
+      "country": "sg",
+      "rule_id": "SG-SIMPLIFIED-INVOICE-002",
+      "source_url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/invoicing-price-display-and-record-keeping/invoicing-customers",
+      "checked_on": "2026-12-03"
+    }
+  ]
+}
