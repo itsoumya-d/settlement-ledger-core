@@ -81,18 +81,21 @@ def load_country_pack(country: str, packs_dir: Optional[Path] = None) -> Dict[st
     return data
 
 
-def _extract_rule_values(pack: Dict[str, Any]) -> tuple[int, int]:
+def _extract_rule_values(pack: Dict[str, Any]) -> tuple[int, int, tuple[str, ...]]:
     rate_bps: Optional[int] = None
     max_simplified: Optional[int] = None
+    methods: tuple[str, ...] = ("subtotal",)
     for rule in pack.get("rules", []):
         vals = rule.get("values") or {}
         if "rate_bps" in vals:
             rate_bps = int(vals["rate_bps"])
         if "max_simplified_total_minor" in vals:
             max_simplified = int(vals["max_simplified_total_minor"])
+        if "supported_methods" in vals and isinstance(vals["supported_methods"], list):
+            methods = tuple(str(m) for m in vals["supported_methods"])
     if rate_bps is None or max_simplified is None:
         raise PackNotFoundError("Country rule pack is missing required rate or invoice threshold fields.")
-    return rate_bps, max_simplified
+    return rate_bps, max_simplified, methods
 
 
 class SettlementLedger:
@@ -101,7 +104,7 @@ class SettlementLedger:
     def __init__(self, country: str = "sg", packs_dir: Optional[Path] = None) -> None:
         self.country = country.strip().lower() if isinstance(country, str) else ""
         self.pack = load_country_pack(self.country, packs_dir=packs_dir)
-        self.rate_bps, self.max_simplified_total_minor = _extract_rule_values(self.pack)
+        self.rate_bps, self.max_simplified_total_minor, self.supported_methods = _extract_rule_values(self.pack)
         self._balances: Dict[str, int] = {}
         self._journal: List[List[PostingLine]] = []
         self._idempotency: Dict[str, tuple[str, Any]] = {}
@@ -175,6 +178,85 @@ class SettlementLedger:
             tax_minor=tax_minor,
             gross_minor=gross_minor,
             requires_full_tax_invoice=requires_full,
+            deduplicated=already_present,
+            digest=digest,
+        )
+
+    def settle_taxable_items(
+        self,
+        idempotency_key: str,
+        item_nets_minor: Sequence[int],
+        method: str = "subtotal",
+        clearing_account: str = "cash_clearing",
+        revenue_account: str = "fee_revenue",
+        tax_account: str = "tax_payable",
+    ) -> SettlementReceipt:
+        """Calculates GST across line items using the chosen pack method and posts balanced legs."""
+        if not item_nets_minor:
+            raise LedgerError("item_nets_minor must be non-empty.")
+        if method not in self.supported_methods:
+            raise LedgerError(f"Unsupported tax method '{method}' for '{self.country}'. Supported: {self.supported_methods}.")
+        validated: List[int] = []
+        for item in item_nets_minor:
+            if isinstance(item, bool) or not isinstance(item, int) or item <= 0:
+                raise LedgerError("Every item net amount must be a positive integer in minor units.")
+            validated.append(item)
+
+        net_minor = sum(validated)
+        if method == "item_by_item":
+            tax_minor = sum((item * self.rate_bps + 5000) // 10000 for item in validated)
+        else:
+            tax_minor = (net_minor * self.rate_bps + 5000) // 10000
+        gross_minor = net_minor + tax_minor
+        requires_full = gross_minor > self.max_simplified_total_minor
+
+        lines = [
+            PostingLine(clearing_account, gross_minor),
+            PostingLine(revenue_account, -net_minor),
+            PostingLine(tax_account, -tax_minor),
+        ]
+        already_present = idempotency_key in self._idempotency
+        digest = self.post(idempotency_key, lines)
+        return SettlementReceipt(
+            idempotency_key=idempotency_key,
+            country=self.country,
+            net_minor=net_minor,
+            tax_minor=tax_minor,
+            gross_minor=gross_minor,
+            requires_full_tax_invoice=requires_full,
+            deduplicated=already_present,
+            digest=digest,
+        )
+
+    def post_credit_note(
+        self,
+        idempotency_key: str,
+        net_minor: int,
+        tax_minor: int,
+        clearing_account: str = "cash_clearing",
+        revenue_account: str = "fee_revenue",
+        tax_account: str = "tax_payable",
+    ) -> SettlementReceipt:
+        """Posts an idempotent zero-sum credit note reversing net revenue and output tax."""
+        if isinstance(net_minor, bool) or not isinstance(net_minor, int) or net_minor <= 0:
+            raise LedgerError("net_minor must be a positive integer in minor units.")
+        if isinstance(tax_minor, bool) or not isinstance(tax_minor, int) or tax_minor < 0:
+            raise LedgerError("tax_minor must be a non-negative integer in minor units.")
+        gross_minor = net_minor + tax_minor
+        lines = [
+            PostingLine(clearing_account, -gross_minor),
+            PostingLine(revenue_account, net_minor),
+            PostingLine(tax_account, tax_minor),
+        ]
+        already_present = idempotency_key in self._idempotency
+        digest = self.post(idempotency_key, lines)
+        return SettlementReceipt(
+            idempotency_key=idempotency_key,
+            country=self.country,
+            net_minor=-net_minor,
+            tax_minor=-tax_minor,
+            gross_minor=-gross_minor,
+            requires_full_tax_invoice=gross_minor > self.max_simplified_total_minor,
             deduplicated=already_present,
             digest=digest,
         )
