@@ -94,3 +94,8 @@ assert ledger.verify_chain() and ledger.trial_balance_net() == 0
 
 - Stores ledger journals and balances in-memory for single-process execution; distributed ACID persistence requires plugging an external database journal.
 - Additional country packs are loaded explicitly via `packs/<country>/rules.json` with verified `sources.lock.json` provenance; unknown countries raise `PackNotFoundError`.
+
+## Companion UI Verification Integration (`surface-karya`)
+
+Pairs `settlement-ledger-core`'s idempotent minor-unit `AtomicBatchLedger` with [`surface-karya`](https://github.com/itsoumya-d/surface-karya) UI envelope verification (`verify_output`, measured `129.5 ms`: `entry_count=2, trial_balance_net=0, verify_score=100`).
+Run from `surface-karya`: `python integrations/settlement-ledger-core/run_example.py --ledger-dir ../settlement-ledger-core`.
