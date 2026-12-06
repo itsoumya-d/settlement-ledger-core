@@ -23,6 +23,30 @@
       "rule_id": "SG-CREDIT-NOTE-004",
       "source_url": "https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/invoicing-price-display-and-record-keeping/invoicing-customers",
       "checked_on": "2026-12-03"
+    },
+    {
+      "country": "nl",
+      "rule_id": "NL-VAT-RATE-001",
+      "source_url": "https://business.gov.nl/finance-and-taxes/vat/vat-rates-and-exemptions/",
+      "checked_on": "2026-12-06"
+    },
+    {
+      "country": "nl",
+      "rule_id": "NL-SIMPLIFIED-INVOICE-002",
+      "source_url": "https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/factuureisen/aangepaste_regels_facturen/vereenvoudigde_factuur",
+      "checked_on": "2026-12-06"
+    },
+    {
+      "country": "nl",
+      "rule_id": "NL-VAT-METHODS-003",
+      "source_url": "https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/btw-bedrag_afronden",
+      "checked_on": "2026-12-06"
+    },
+    {
+      "country": "nl",
+      "rule_id": "NL-CREDIT-NOTE-004",
+      "source_url": "https://business.gov.nl/regulations/invoice-requirements/",
+      "checked_on": "2026-12-06"
     }
   ]
 }

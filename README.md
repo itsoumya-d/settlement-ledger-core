@@ -43,21 +43,28 @@ print(r_sub.tax_minor, r_item.tax_minor)  # 35 36
 # Credit note reversal (IRAS CN-0001 worked example)
 ledger.post_credit_note("cn-002", net_minor=r_item.net_minor, tax_minor=r_item.tax_minor)
 assert ledger.trial_balance_net() == 0
+
+# Load Netherlands VAT/BTW rule pack (21% standard rate, EUR 100 simplified ceiling)
+nl_ledger = SettlementLedger(country="nl")
+nl_res = nl_ledger.settle_taxable_trade("tx-nl-001", net_minor=10000, tax_account="btw_payable")
+print(nl_res.tax_minor, nl_res.gross_minor)  # 2100 12100
 ```
 
 ## Supported Rule Packs
 
-Rules as of **2026-12-03**. Not legal or tax advice - check the official source.
+Rules as of **2026-12-06**. Not legal or tax advice - check the official source.
 
 | Country | Rule Pack | Rules Covered | Sources |
 |---|---|---|---|
 | `sg` (Singapore) | [packs/sg/rules.json](packs/sg/rules.json) | Standard rate (`900` bps), half-up minor-unit rounding, simplified invoice threshold (`100000` cents), `subtotal` & `item_by_item` GST methods, credit-note reversals (`10/10` pytest tests green) | [IRAS Current GST Rates](https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/current-gst-rates), [IRAS Invoicing Customers](https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/invoicing-price-display-and-record-keeping/invoicing-customers) |
+| `nl` (Netherlands) | [packs/nl/rules.json](packs/nl/rules.json) | General BTW rate (`2100` bps), arithmetic half-up whole-cent rounding, simplified invoice threshold (`10000` EUR cents), `subtotal` & `item_by_item` methods, rectifying credit-note reversals (`0/5 -> 5/5` targeted tests green; `21/21` total pytest tests) | [Business.gov.nl VAT Rates](https://business.gov.nl/finance-and-taxes/vat/vat-rates-and-exemptions/), [Belastingdienst Vereenvoudigde Factuur](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/factuureisen/aangepaste_regels_facturen/vereenvoudigde_factuur), [Belastingdienst Afronden](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/btw-bedrag_afronden), [Business.gov.nl Invoice Requirements](https://business.gov.nl/regulations/invoice-requirements/) |
 
 ## Not covered yet
 
 - Reverse-charge and customer-accounting tax invoices (self-billing supplier/buyer rules).
 - GST F5/F7 return filing period allocation boxes and late-adjustment cutoffs.
 - Zero-rated exports, exempt financial supplies, BCRS deposits, and non-SGD foreign currency exchange-rate conversion rules.
+- Netherlands 9% reduced / 0% BTW tariffs, KOR small-business exemption (`kleineondernemersregeling`), intra-Community EU reverse-charge declarations, 7-year archival schedules, and whole-euro annual VAT return rounding.
 
 ## Atomic Multi-Leg Batch Commits & Hash-Chained Journal
 
