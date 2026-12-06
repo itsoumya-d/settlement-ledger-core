@@ -69,8 +69,9 @@ class AtomicBatchLedger(SettlementLedger):
         self,
         country: str = "sg",
         journal_sink: Optional[Callable[[ChainedBatchRecord], None]] = None,
+        timezone: Optional[str] = None,
     ) -> None:
-        super().__init__(country=country)
+        super().__init__(country=country, timezone=timezone)
         self._journal_sink = journal_sink
         self._batch_records: Dict[str, tuple[str, BatchCommitResult]] = {}
         self._chain: List[ChainedBatchRecord] = []

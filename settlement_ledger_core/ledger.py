@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 import hashlib
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
+import warnings
+from zoneinfo import ZoneInfo
 
 
 DEFAULT_PACKS_DIR = Path(__file__).resolve().parent.parent / "packs"
@@ -98,13 +101,73 @@ def _extract_rule_values(pack: Dict[str, Any]) -> tuple[int, int, tuple[str, ...
     return rate_bps, max_simplified, methods
 
 
+def _resolve_timezone(timezone: Optional[str]) -> tuple[Any, str]:
+    if timezone:
+        return ZoneInfo(timezone), timezone
+    local_now = datetime.now().astimezone()
+    tz = local_now.tzinfo or ZoneInfo("UTC")
+    return tz, local_now.tzname() or "local"
+
+
+def _check_source_freshness(
+    country: str,
+    pack: Dict[str, Any],
+    repo_root: Path,
+    timezone: Optional[str],
+) -> tuple[str, List[str]]:
+    tz, tz_name = _resolve_timezone(timezone)
+    latest_path = repo_root / "watch" / "latest.json"
+    if not latest_path.is_file():
+        return tz_name, []
+    try:
+        latest = json.loads(latest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return tz_name, []
+    sources = latest.get("sources") or {}
+    stale_msgs: List[str] = []
+    for rule in pack.get("rules", []):
+        url = str(rule.get("source_url") or "")
+        checked_on = str(rule.get("checked_on") or "")
+        entry = sources.get(url)
+        if not entry or not entry.get("changed_at") or not checked_on:
+            continue
+        raw_changed = str(entry["changed_at"])
+        try:
+            dt = datetime.fromisoformat(raw_changed)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=ZoneInfo("UTC"))
+            changed_date = dt.astimezone(tz).date().isoformat()
+        except ValueError:
+            changed_date = raw_changed[:10]
+        if checked_on < changed_date:
+            msg = (
+                f"Rule '{rule.get('id', '?')}' for '{country}' checked_on {checked_on} is older "
+                f"than latest watched change on {changed_date} ({tz_name}) for {url}"
+            )
+            stale_msgs.append(msg)
+            warnings.warn(msg, UserWarning, stacklevel=3)
+    return tz_name, stale_msgs
+
+
 class SettlementLedger:
     """Double-entry, idempotent minor-unit ledger backed by country rule packs."""
 
-    def __init__(self, country: str = "sg", packs_dir: Optional[Path] = None) -> None:
+    def __init__(
+        self,
+        country: str = "sg",
+        packs_dir: Optional[Path] = None,
+        timezone: Optional[str] = None,
+    ) -> None:
         self.country = country.strip().lower() if isinstance(country, str) else ""
-        self.pack = load_country_pack(self.country, packs_dir=packs_dir)
+        base_packs = packs_dir or DEFAULT_PACKS_DIR
+        self.pack = load_country_pack(self.country, packs_dir=base_packs)
         self.rate_bps, self.max_simplified_total_minor, self.supported_methods = _extract_rule_values(self.pack)
+        self.timezone_name, self.stale_source_warnings = _check_source_freshness(
+            self.country,
+            self.pack,
+            base_packs.parent,
+            timezone,
+        )
         self._balances: Dict[str, int] = {}
         self._journal: List[List[PostingLine]] = []
         self._idempotency: Dict[str, tuple[str, Any]] = {}
