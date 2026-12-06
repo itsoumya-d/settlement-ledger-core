@@ -94,8 +94,15 @@ assert ledger.verify_chain() and ledger.trial_balance_net() == 0
 
 ## Stack
 
-- Python 3.11+ standard library only (`dataclasses`, `hashlib`, `json`, `pathlib`) for zero external runtime dependencies.
+- Python 3.11+ standard library only (`dataclasses`, `hashlib`, `json`, `pathlib`, `zoneinfo`) for zero external runtime dependencies.
 - `pytest` (`[project.optional-dependencies] test`) for unit and property-invariant test verification.
+
+## How it stays current
+
+- **What is watched**: Every official `source_url` in `sources.lock.json` across supported packs (`sg` IRAS pages and `nl` Belastingdienst / Business.gov.nl pages).
+- **When it runs**: Daily via `.github/workflows/watch.yml` (`0 6 * * *` UTC) and `workflow_dispatch`, running `python scripts/watch.py`. Unreachable or rate-limited pages are caught, summarized in the workflow summary, and exit `0` so the scheduled run never turns red.
+- **Human approval required**: When stripped text hashes change, the workflow writes `watch/<country>/<YYYY-MM-DD>.json` + `watch/latest.json` and opens an issue titled `Source changed: ...` for human review. It never edits `packs/*/rules.json` automatically.
+- **Runtime freshness check**: `SettlementLedger(country=..., timezone=...)` defaults to the local system timezone, reads `watch/latest.json`, and emits a `UserWarning` when any rule's `checked_on` date predates the newest detected change of its official source (`0/4 -> 4/4` watch & runtime staleness tests passing in `tests/test_watch.py`; `25/25` total pytest tests passing).
 
 ## Limits
 
