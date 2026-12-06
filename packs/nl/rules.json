@@ -1,0 +1,45 @@
+{
+  "country": "nl",
+  "currency": "EUR",
+  "minor_unit_scale": 100,
+  "checked_on": "2026-12-06",
+  "rules": [
+    {
+      "id": "NL-VAT-RATE-001",
+      "what_it_decides": "General Dutch BTW/VAT rate in basis points applied to taxable net settlement amounts with arithmetic half-up whole-cent rounding",
+      "values": {
+        "rate_bps": 2100,
+        "rounding_mode": "half_up_minor_unit"
+      },
+      "source_url": "https://business.gov.nl/finance-and-taxes/vat/vat-rates-and-exemptions/",
+      "checked_on": "2026-12-06"
+    },
+    {
+      "id": "NL-SIMPLIFIED-INVOICE-002",
+      "what_it_decides": "Gross invoice total threshold in euro cents above which a full VAT invoice (vereenvoudigde factuur limit exceeded) is mandatory",
+      "values": {
+        "max_simplified_total_minor": 10000
+      },
+      "source_url": "https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/factuureisen/aangepaste_regels_facturen/vereenvoudigde_factuur",
+      "checked_on": "2026-12-06"
+    },
+    {
+      "id": "NL-VAT-METHODS-003",
+      "what_it_decides": "Permitted Dutch Belastingdienst VAT calculation and rounding methods: per line item (item_by_item) or over invoice total (subtotal), used consistently",
+      "values": {
+        "supported_methods": ["subtotal", "item_by_item"]
+      },
+      "source_url": "https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/btw-bedrag_afronden",
+      "checked_on": "2026-12-06"
+    },
+    {
+      "id": "NL-CREDIT-NOTE-004",
+      "what_it_decides": "Rectifying credit invoice reduces original taxable base and BTW amount cleanly with explicit reference to the initial sequential invoice",
+      "values": {
+        "credit_note_reversal": true
+      },
+      "source_url": "https://business.gov.nl/regulations/invoice-requirements/",
+      "checked_on": "2026-12-06"
+    }
+  ]
+}

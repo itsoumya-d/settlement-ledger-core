@@ -170,3 +170,109 @@ def test_sg_line_items_malformed_and_unsupported_method_errors():
         ledger.settle_taxable_items("bad-method", [100], method="magic_guess")
     with pytest.raises(LedgerError, match="positive integer"):
         ledger.settle_taxable_items("neg-item", [100, -5])
+
+
+NL_VAT_RATES_URL = "https://business.gov.nl/finance-and-taxes/vat/vat-rates-and-exemptions/"
+NL_ROUNDING_URL = "https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/btw-bedrag_afronden"
+NL_SIMPLIFIED_URL = "https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/factuureisen/aangepaste_regels_facturen/vereenvoudigde_factuur"
+NL_INVOICE_REQ_URL = "https://business.gov.nl/regulations/invoice-requirements/"
+
+
+def test_nl_vat_21_percent_and_half_up_cent_rounding():
+    """Official NL 21% general tariff + Belastingdienst arithmetic half-up whole-cent rounding.
+
+    source_url: https://business.gov.nl/finance-and-taxes/vat/vat-rates-and-exemptions/
+    source_url: https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/btw-bedrag_afronden
+    """
+    ledger = SettlementLedger(country="nl")
+    assert ledger.rate_bps == 2100
+    assert any(r["source_url"] == NL_VAT_RATES_URL for r in ledger.pack["rules"])
+
+    # Exact half-cent boundary: 250 * 21% = 52.5 cents -> rounds up to 53 cents
+    half_up = ledger.settle_taxable_trade("nl-halfup-250", net_minor=250, tax_account="btw_payable")
+    assert half_up.tax_minor == 53
+    assert half_up.gross_minor == 303
+
+    # Exact whole-cent: EUR 100.00 net -> EUR 21.00 BTW -> EUR 121.00 gross (requires full invoice > EUR 100)
+    full = ledger.settle_taxable_trade("nl-10000", net_minor=10000, tax_account="btw_payable")
+    assert full.tax_minor == 2100
+    assert full.gross_minor == 12100
+    assert full.requires_full_tax_invoice is True
+    assert ledger.trial_balance_net() == 0
+
+
+def test_nl_simplified_invoice_100_eur_ceiling():
+    """Official Belastingdienst simplified invoice ceiling (max EUR 100.00 incl. VAT = 10000 minor units).
+
+    source_url: https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/factuureisen/aangepaste_regels_facturen/vereenvoudigde_factuur
+    """
+    ledger = SettlementLedger(country="nl")
+    assert any(r["source_url"] == NL_SIMPLIFIED_URL for r in ledger.pack["rules"])
+
+    # 8264 * 1.21 = 8264 + 1735 = 9999 <= 10000 -> simplified invoice allowed
+    below = ledger.settle_taxable_trade("nl-simp-9999", net_minor=8264, tax_account="btw_payable")
+    assert below.gross_minor == 9999
+    assert below.requires_full_tax_invoice is False
+
+    # 8265 * 21% = 1735.65 -> 1736 -> gross 10001 > 10000 -> full VAT invoice required
+    above = ledger.settle_taxable_trade("nl-full-10001", net_minor=8265, tax_account="btw_payable")
+    assert above.gross_minor == 10001
+    assert above.requires_full_tax_invoice is True
+    assert ledger.trial_balance_net() == 0
+
+
+def test_nl_item_by_item_vs_subtotal_rounding_methods():
+    """Official Belastingdienst two permitted rounding methods: per line item vs invoice subtotal.
+
+    source_url: https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/btw-bedrag_afronden
+    """
+    l_item = SettlementLedger(country="nl")
+    assert any(r["source_url"] == NL_ROUNDING_URL for r in l_item.pack["rules"])
+    # Two items of 50 cents: 50 * 0.21 = 10.5 -> rounds half-up to 11 cents each = 22 cents total
+    r_item = l_item.settle_taxable_items("nl-items", [50, 50], method="item_by_item", tax_account="btw_payable")
+    assert r_item.net_minor == 100
+    assert r_item.tax_minor == 22
+    assert r_item.gross_minor == 122
+    assert l_item.trial_balance_net() == 0
+
+    # Same two items on subtotal: 100 * 0.21 = 21 cents exact
+    l_sub = SettlementLedger(country="nl")
+    r_sub = l_sub.settle_taxable_items("nl-sub", [50, 50], method="subtotal", tax_account="btw_payable")
+    assert r_sub.net_minor == 100
+    assert r_sub.tax_minor == 21
+    assert r_sub.gross_minor == 121
+    assert l_sub.trial_balance_net() == 0
+
+
+def test_nl_rectifying_credit_note_and_idempotency():
+    """Official Netherlands rectifying credit invoice reversal and replay protection.
+
+    source_url: https://business.gov.nl/regulations/invoice-requirements/
+    """
+    ledger = SettlementLedger(country="nl")
+    assert any(r["source_url"] == NL_INVOICE_REQ_URL for r in ledger.pack["rules"])
+    ledger.settle_taxable_items("nl-inv-1", [10000], tax_account="btw_payable")
+    cn = ledger.post_credit_note("nl-cn-1", net_minor=10000, tax_minor=2100, tax_account="btw_payable")
+    assert cn.gross_minor == -12100
+    assert ledger.account_balance("cash_clearing") == 0
+    assert ledger.account_balance("fee_revenue") == 0
+    assert ledger.account_balance("btw_payable") == 0
+    assert ledger.trial_balance_net() == 0
+
+    replay = ledger.post_credit_note("nl-cn-1", net_minor=10000, tax_minor=2100, tax_account="btw_payable")
+    assert replay.deduplicated is True
+    with pytest.raises(ConflictError, match="different payload"):
+        ledger.post_credit_note("nl-cn-1", net_minor=5000, tax_minor=1050, tax_account="btw_payable")
+
+
+def test_sources_lock_matches_all_country_packs():
+    root = Path(__file__).resolve().parent.parent
+    lock = json.loads((root / "sources.lock.json").read_text(encoding="utf-8"))["sources"]
+    by_pair = {(row["country"], row["rule_id"]): row for row in lock}
+    for code in ("sg", "nl"):
+        pack = json.loads((root / "packs" / code / "rules.json").read_text(encoding="utf-8"))
+        for rule in pack["rules"]:
+            entry = by_pair.get((code, rule["id"]))
+            assert entry is not None, f"Missing lock entry for {code}/{rule['id']}"
+            assert entry["source_url"] == rule["source_url"]
+            assert entry["checked_on"] == rule["checked_on"]
