@@ -47,6 +47,30 @@
       "rule_id": "NL-CREDIT-NOTE-004",
       "source_url": "https://business.gov.nl/regulations/invoice-requirements/",
       "checked_on": "2026-12-06"
+    },
+    {
+      "country": "gb",
+      "rule_id": "GB-VAT-RATE-001",
+      "source_url": "https://www.gov.uk/vat-rates",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "country": "gb",
+      "rule_id": "GB-SIMPLIFIED-INVOICE-002",
+      "source_url": "https://www.gov.uk/guidance/vat-guide-notice-700",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "country": "gb",
+      "rule_id": "GB-VAT-METHODS-003",
+      "source_url": "https://www.gov.uk/guidance/vat-guide-notice-700",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "country": "gb",
+      "rule_id": "GB-CREDIT-NOTE-004",
+      "source_url": "https://www.gov.uk/guidance/vat-guide-notice-700",
+      "checked_on": "2026-12-08"
     }
   ]
 }
