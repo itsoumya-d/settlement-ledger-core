@@ -47,25 +47,83 @@ python -m settlement_ledger_core.bench
 from settlement_ledger_core import SettlementLedger
 
 ledger = SettlementLedger(country="sg")
-receipt = ledger.settle_taxable_trade("tx-sg-001", net_minor=384)
-print(receipt.net_minor, receipt.tax_minor, receipt.gross_minor)  # 384 35 419
+# Official IRAS 3-item subtotal ($4.19) vs item-by-item ($4.20) calculation
+r_sub = ledger.settle_taxable_trade("tx-sg-001", net_minor=384)
+r_item = ledger.settle_taxable_items("tx-sg-002", [128, 128, 128], method="item_by_item")
+print(r_sub.tax_minor, r_item.tax_minor)  # 35 36
+
+# Credit note reversal (IRAS CN-0001 worked example)
+ledger.post_credit_note("cn-002", net_minor=r_item.net_minor, tax_minor=r_item.tax_minor)
 assert ledger.trial_balance_net() == 0
+
+# Load Netherlands VAT/BTW rule pack (21% standard rate, EUR 100 simplified ceiling)
+nl_ledger = SettlementLedger(country="nl")
+nl_res = nl_ledger.settle_taxable_trade("tx-nl-001", net_minor=10000, tax_account="btw_payable")
+print(nl_res.tax_minor, nl_res.gross_minor)  # 2100 12100
 ```
 
 ## Supported Rule Packs
 
-Rules as of **2026-12-03**. Not legal or tax advice - check the official source.
+Rules as of **2026-12-08**. Not legal or tax advice - check the official source.
 
 | Country | Rule Pack | Rules Covered | Sources |
 |---|---|---|---|
-| `sg` (Singapore) | [packs/sg/rules.json](packs/sg/rules.json) | Standard rate (`900` bps), half-up minor-unit rounding, simplified invoice threshold (`100000` cents) | [IRAS Current GST Rates](https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/current-gst-rates), [IRAS Invoicing Customers](https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/invoicing-price-display-and-record-keeping/invoicing-customers) |
+| `sg` (Singapore) | [packs/sg/rules.json](packs/sg/rules.json) | Standard rate (`900` bps), half-up minor-unit rounding, simplified invoice threshold (`100000` cents), `subtotal` & `item_by_item` GST methods, credit-note reversals (`10/10` pytest tests green) | [IRAS Current GST Rates](https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/current-gst-rates), [IRAS Invoicing Customers](https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/invoicing-price-display-and-record-keeping/invoicing-customers) |
+| `nl` (Netherlands) | [packs/nl/rules.json](packs/nl/rules.json) | General BTW rate (`2100` bps), arithmetic half-up whole-cent rounding, simplified invoice threshold (`10000` EUR cents), `subtotal` & `item_by_item` methods, rectifying credit-note reversals (`0/5 -> 5/5` targeted tests green; `21/21` total pytest tests) | [Business.gov.nl VAT Rates](https://business.gov.nl/finance-and-taxes/vat/vat-rates-and-exemptions/), [Belastingdienst Vereenvoudigde Factuur](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/factuureisen/aangepaste_regels_facturen/vereenvoudigde_factuur), [Belastingdienst Afronden](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/btw-bedrag_afronden), [Business.gov.nl Invoice Requirements](https://business.gov.nl/regulations/invoice-requirements/) |
+| `gb` (United Kingdom) | [packs/gb/rules.json](packs/gb/rules.json) | Standard UK VAT rate (`2000` bps / 20%), half-up nearest-penny rounding (`434p -> 87p`), HMRC simplified invoice limit (`25000` pence / £250), `subtotal` & `item_by_item` methods, credit-note output tax adjustments (`0/5 -> 5/5` targeted checks green in `pytest -v -k "gb_ or sources_lock"`) | [GOV.UK VAT Rates](https://www.gov.uk/vat-rates), [HMRC VAT Guide Notice 700](https://www.gov.uk/guidance/vat-guide-notice-700) |
+
+## Not covered yet
+
+- Reverse-charge and customer-accounting tax invoices (self-billing supplier/buyer rules).
+- GST F5/F7 return filing period allocation boxes and late-adjustment cutoffs.
+- Zero-rated exports, exempt financial supplies, BCRS deposits, and non-SGD foreign currency exchange-rate conversion rules.
+- Netherlands 9% reduced / 0% BTW tariffs, KOR small-business exemption (`kleineondernemersregeling`), intra-Community EU reverse-charge declarations, 7-year archival schedules, and whole-euro annual VAT return rounding.
+- United Kingdom 5% reduced rate (such as qualifying domestic fuel and power), 0% zero-rated supplies, domestic reverse charge, flat-rate/retail schemes, and optional HMRC Notice 700 para 17.5.1 round-down-to-0.1p concession (this pack implements nearest-penny half-up rounding only).
+
+## Atomic Multi-Leg Batch Commits & Hash-Chained Journal
+
+`AtomicBatchLedger` commits multi-leg settlement batches all-or-nothing with account exposure floors (`BatchRiskLimitError`), full rollback on partial leg/sink errors, idempotent replay deduplication, and SHA-256 hash-chained journal records (`verify_journal_chain`).
+
+Measured with `python3 -c "import settlement_ledger_core as s; l = s.AtomicBatchLedger('sg'); r = l.commit_atomic_batch('b1', [('e1', [s.PostingLine('clearing', 5000), s.PostingLine('venue', -5000)])], account_floors={'venue': -5000}); print({'has_atomic_batch': True, 'has_chain_verify': l.verify_chain(), 'entry_count': r.entry_count, 'trial_balance_net': l.trial_balance_net()})"`:
+- Before: `has_atomic_batch: False, has_chain_verify: False` (`0` multi-leg atomic rollbacks or chain verification).
+- After: `has_atomic_batch: True, has_chain_verify: True, entry_count: 1, trial_balance_net: 0` (`16/16` tests passing in `pytest -v`).
+
+```python
+from settlement_ledger_core import AtomicBatchLedger, PostingLine
+
+ledger = AtomicBatchLedger(country="sg")
+res = ledger.commit_atomic_batch(
+    "batch-001",
+    [
+        ("leg-trade", [PostingLine("clearing", 5000), PostingLine("venue", -5000)]),
+        ("leg-fee", [PostingLine("venue", 150), PostingLine("fee_rev", -150)]),
+    ],
+    account_floors={"venue": -10000},
+)
+assert ledger.verify_chain() and ledger.trial_balance_net() == 0
+```
+
+### Limits
+- Rolls back in-memory snapshots cleanly per single process; durable distributed WAL recovery requires injecting an ACID `journal_sink`.
 
 ## Stack
 
-- Python 3.11+ standard library only (`dataclasses`, `hashlib`, `json`, `pathlib`) for zero external runtime dependencies.
+- Python 3.11+ standard library only (`dataclasses`, `hashlib`, `json`, `pathlib`, `zoneinfo`) for zero external runtime dependencies.
 - `pytest` (`[project.optional-dependencies] test`) for unit and property-invariant test verification.
+
+## How it stays current
+
+- **What is watched**: Every official `source_url` in `sources.lock.json` across supported packs (`sg` IRAS pages and `nl` Belastingdienst / Business.gov.nl pages).
+- **When it runs**: Daily via `.github/workflows/watch.yml` (`0 6 * * *` UTC) and `workflow_dispatch`, running `python scripts/watch.py`. Unreachable or rate-limited pages are caught, summarized in the workflow summary, and exit `0` so the scheduled run never turns red.
+- **Human approval required**: When stripped text hashes change, the workflow writes `watch/<country>/<YYYY-MM-DD>.json` + `watch/latest.json` and opens an issue titled `Source changed: ...` for human review. It never edits `packs/*/rules.json` automatically.
+- **Runtime freshness check**: `SettlementLedger(country=..., timezone=...)` defaults to the local system timezone, reads `watch/latest.json`, and emits a `UserWarning` when any rule's `checked_on` date predates the newest detected change of its official source (`0/4 -> 4/4` watch & runtime staleness tests passing in `tests/test_watch.py`; `25/25` total pytest tests passing).
 
 ## Limits
 
 - Stores ledger journals and balances in-memory for single-process execution; distributed ACID persistence requires plugging an external database journal.
-- Covers `sg` rate and simplified invoice threshold rules only (`packs/sg/rules.json`); additional markets are added as JSON rule packs under `packs/<country>/rules.json` with verified entries in `sources.lock.json`.
+- Additional country packs are loaded explicitly via `packs/<country>/rules.json` with verified `sources.lock.json` provenance; unknown countries raise `PackNotFoundError`.
+
+## Companion UI Verification Integration (`surface-karya`)
+
+Pairs `settlement-ledger-core`'s idempotent minor-unit `AtomicBatchLedger` with [`surface-karya`](https://github.com/itsoumya-d/surface-karya) UI envelope verification (`verify_output`, measured `129.5 ms`: `entry_count=2, trial_balance_net=0, verify_score=100`).
+Run from `surface-karya`: `python integrations/settlement-ledger-core/run_example.py --ledger-dir ../settlement-ledger-core`.

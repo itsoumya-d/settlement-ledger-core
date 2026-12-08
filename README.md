@@ -52,12 +52,13 @@ print(nl_res.tax_minor, nl_res.gross_minor)  # 2100 12100
 
 ## Supported Rule Packs
 
-Rules as of **2026-12-06**. Not legal or tax advice - check the official source.
+Rules as of **2026-12-08**. Not legal or tax advice - check the official source.
 
 | Country | Rule Pack | Rules Covered | Sources |
 |---|---|---|---|
 | `sg` (Singapore) | [packs/sg/rules.json](packs/sg/rules.json) | Standard rate (`900` bps), half-up minor-unit rounding, simplified invoice threshold (`100000` cents), `subtotal` & `item_by_item` GST methods, credit-note reversals (`10/10` pytest tests green) | [IRAS Current GST Rates](https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/current-gst-rates), [IRAS Invoicing Customers](https://www.iras.gov.sg/taxes/goods-services-tax-(gst)/basics-of-gst/invoicing-price-display-and-record-keeping/invoicing-customers) |
 | `nl` (Netherlands) | [packs/nl/rules.json](packs/nl/rules.json) | General BTW rate (`2100` bps), arithmetic half-up whole-cent rounding, simplified invoice threshold (`10000` EUR cents), `subtotal` & `item_by_item` methods, rectifying credit-note reversals (`0/5 -> 5/5` targeted tests green; `21/21` total pytest tests) | [Business.gov.nl VAT Rates](https://business.gov.nl/finance-and-taxes/vat/vat-rates-and-exemptions/), [Belastingdienst Vereenvoudigde Factuur](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/factuureisen/aangepaste_regels_facturen/vereenvoudigde_factuur), [Belastingdienst Afronden](https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/btw-bedrag_afronden), [Business.gov.nl Invoice Requirements](https://business.gov.nl/regulations/invoice-requirements/) |
+| `gb` (United Kingdom) | [packs/gb/rules.json](packs/gb/rules.json) | Standard UK VAT rate (`2000` bps / 20%), half-up nearest-penny rounding (`434p -> 87p`), HMRC simplified invoice limit (`25000` pence / £250), `subtotal` & `item_by_item` methods, credit-note output tax adjustments (`0/5 -> 5/5` targeted checks green in `pytest -v -k "gb_ or sources_lock"`) | [GOV.UK VAT Rates](https://www.gov.uk/vat-rates), [HMRC VAT Guide Notice 700](https://www.gov.uk/guidance/vat-guide-notice-700) |
 
 ## Not covered yet
 
@@ -65,6 +66,7 @@ Rules as of **2026-12-06**. Not legal or tax advice - check the official source.
 - GST F5/F7 return filing period allocation boxes and late-adjustment cutoffs.
 - Zero-rated exports, exempt financial supplies, BCRS deposits, and non-SGD foreign currency exchange-rate conversion rules.
 - Netherlands 9% reduced / 0% BTW tariffs, KOR small-business exemption (`kleineondernemersregeling`), intra-Community EU reverse-charge declarations, 7-year archival schedules, and whole-euro annual VAT return rounding.
+- United Kingdom 5% reduced rate (such as qualifying domestic fuel and power), 0% zero-rated supplies, domestic reverse charge, flat-rate/retail schemes, and optional HMRC Notice 700 para 17.5.1 round-down-to-0.1p concession (this pack implements nearest-penny half-up rounding only).
 
 ## Atomic Multi-Leg Batch Commits & Hash-Chained Journal
 

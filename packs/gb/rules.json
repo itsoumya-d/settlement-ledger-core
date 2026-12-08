@@ -1,0 +1,45 @@
+{
+  "country": "gb",
+  "currency": "GBP",
+  "minor_unit_scale": 100,
+  "checked_on": "2026-12-08",
+  "rules": [
+    {
+      "id": "GB-VAT-RATE-001",
+      "what_it_decides": "UK standard VAT rate in basis points applied to taxable net settlement amounts with half-up nearest-penny rounding",
+      "values": {
+        "rate_bps": 2000,
+        "rounding_mode": "half_up_minor_unit"
+      },
+      "source_url": "https://www.gov.uk/vat-rates",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "id": "GB-SIMPLIFIED-INVOICE-002",
+      "what_it_decides": "HMRC VAT Guide Notice 700 para 16.6.1 simplified VAT invoice threshold (GBP 250.00 = 25000 pence) above which a full VAT invoice is required",
+      "values": {
+        "max_simplified_total_minor": 25000
+      },
+      "source_url": "https://www.gov.uk/guidance/vat-guide-notice-700",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "id": "GB-VAT-METHODS-003",
+      "what_it_decides": "Permitted HMRC Notice 700 para 17.5.1 VAT rounding calculation methods: invoice total (subtotal) or separate line of goods or services (item_by_item)",
+      "values": {
+        "supported_methods": ["subtotal", "item_by_item"]
+      },
+      "source_url": "https://www.gov.uk/guidance/vat-guide-notice-700",
+      "checked_on": "2026-12-08"
+    },
+    {
+      "id": "GB-CREDIT-NOTE-004",
+      "what_it_decides": "HMRC Notice 700 para 18.2 valid VAT credit note adjusts taxable supplies and output tax with explicit reference to the original supply",
+      "values": {
+        "credit_note_reversal": true
+      },
+      "source_url": "https://www.gov.uk/guidance/vat-guide-notice-700",
+      "checked_on": "2026-12-08"
+    }
+  ]
+}

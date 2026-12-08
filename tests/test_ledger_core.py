@@ -269,10 +269,99 @@ def test_sources_lock_matches_all_country_packs():
     root = Path(__file__).resolve().parent.parent
     lock = json.loads((root / "sources.lock.json").read_text(encoding="utf-8"))["sources"]
     by_pair = {(row["country"], row["rule_id"]): row for row in lock}
-    for code in ("sg", "nl"):
+    for code in ("sg", "nl", "gb"):
         pack = json.loads((root / "packs" / code / "rules.json").read_text(encoding="utf-8"))
         for rule in pack["rules"]:
             entry = by_pair.get((code, rule["id"]))
             assert entry is not None, f"Missing lock entry for {code}/{rule['id']}"
             assert entry["source_url"] == rule["source_url"]
             assert entry["checked_on"] == rule["checked_on"]
+
+
+GB_VAT_RATES_URL = "https://www.gov.uk/vat-rates"
+GB_NOTICE_700_URL = "https://www.gov.uk/guidance/vat-guide-notice-700"
+
+
+def test_gb_standard_vat_20_percent_and_penny_rounding():
+    """Official GOV.UK 20% standard VAT rate + HMRC Notice 700 para 17.5.1 penny rounding.
+
+    source_url: https://www.gov.uk/vat-rates
+    source_url: https://www.gov.uk/guidance/vat-guide-notice-700
+    """
+    ledger = SettlementLedger(country="gb")
+    assert ledger.rate_bps == 2000
+    assert any(r["source_url"] == GB_VAT_RATES_URL for r in ledger.pack["rules"])
+
+    # GBP 100.00 net -> GBP 20.00 VAT -> GBP 120.00 gross (under £250 simplified ceiling)
+    inv = ledger.settle_taxable_trade("gb-10000", net_minor=10000, tax_account="vat_payable")
+    assert inv.tax_minor == 2000
+    assert inv.gross_minor == 12000
+    assert inv.requires_full_tax_invoice is False
+
+    # HMRC para 17.5.1 rounding to nearest 1 penny: 434p * 20% = 86.8p -> 87p VAT
+    rounded = ledger.settle_taxable_trade("gb-round-434", net_minor=434, tax_account="vat_payable")
+    assert rounded.tax_minor == 87
+    assert rounded.gross_minor == 521
+    assert ledger.trial_balance_net() == 0
+
+
+def test_gb_simplified_invoice_250_gbp_ceiling():
+    """HMRC Notice 700 para 16.6.1 simplified VAT invoice threshold (£250.00 = 25000 pence).
+
+    source_url: https://www.gov.uk/guidance/vat-guide-notice-700
+    """
+    ledger = SettlementLedger(country="gb")
+    assert any(r["source_url"] == GB_NOTICE_700_URL for r in ledger.pack["rules"])
+
+    # 20833p net + round(20833 * 0.20 = 4166.6 -> 4167p) = 25000p exact ceiling
+    at_limit = ledger.settle_taxable_trade("gb-simp-25000", net_minor=20833, tax_account="vat_payable")
+    assert at_limit.gross_minor == 25000
+    assert at_limit.requires_full_tax_invoice is False
+
+    # 20834p net + 4167p = 25001p > 25000p -> full VAT invoice required
+    above = ledger.settle_taxable_trade("gb-full-25001", net_minor=20834, tax_account="vat_payable")
+    assert above.gross_minor == 25001
+    assert above.requires_full_tax_invoice is True
+    assert ledger.trial_balance_net() == 0
+
+
+def test_gb_item_by_item_vs_subtotal_rounding():
+    """HMRC Notice 700 para 17.5.1 per-line vs invoice-total rounding methods.
+
+    source_url: https://www.gov.uk/guidance/vat-guide-notice-700
+    """
+    l_item = SettlementLedger(country="gb")
+    r_item = l_item.settle_taxable_items("gb-items", [103, 103], method="item_by_item", tax_account="vat_payable")
+    # 103 * 20% = 20.6 -> 21p each -> 42p VAT total
+    assert r_item.net_minor == 206
+    assert r_item.tax_minor == 42
+    assert r_item.gross_minor == 248
+    assert l_item.trial_balance_net() == 0
+
+    l_sub = SettlementLedger(country="gb")
+    r_sub = l_sub.settle_taxable_items("gb-sub", [103, 103], method="subtotal", tax_account="vat_payable")
+    # 206 * 20% = 41.2 -> 41p VAT total
+    assert r_sub.net_minor == 206
+    assert r_sub.tax_minor == 41
+    assert r_sub.gross_minor == 247
+    assert l_sub.trial_balance_net() == 0
+
+
+def test_gb_credit_note_adjustment_and_idempotency():
+    """HMRC Notice 700 para 18.2 credit note output tax adjustment & replay safety.
+
+    source_url: https://www.gov.uk/guidance/vat-guide-notice-700
+    """
+    ledger = SettlementLedger(country="gb")
+    ledger.settle_taxable_items("gb-inv-1", [10000], tax_account="vat_payable")
+    cn = ledger.post_credit_note("gb-cn-1", net_minor=10000, tax_minor=2000, tax_account="vat_payable")
+    assert cn.gross_minor == -12000
+    assert ledger.account_balance("cash_clearing") == 0
+    assert ledger.account_balance("fee_revenue") == 0
+    assert ledger.account_balance("vat_payable") == 0
+    assert ledger.trial_balance_net() == 0
+
+    replay = ledger.post_credit_note("gb-cn-1", net_minor=10000, tax_minor=2000, tax_account="vat_payable")
+    assert replay.deduplicated is True
+    with pytest.raises(ConflictError, match="different payload"):
+        ledger.post_credit_note("gb-cn-1", net_minor=5000, tax_minor=1000, tax_account="vat_payable")
