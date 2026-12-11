@@ -365,3 +365,45 @@ def test_gb_credit_note_adjustment_and_idempotency():
     assert replay.deduplicated is True
     with pytest.raises(ConflictError, match="different payload"):
         ledger.post_credit_note("gb-cn-1", net_minor=5000, tax_minor=1000, tax_account="vat_payable")
+
+
+def test_gb_govuk_reduced_rate_5_percent_worked_example():
+    """Official GOV.UK 5% reduced VAT rate (home energy / children's car seats).
+
+    source_url: https://www.gov.uk/vat-rates
+    """
+    ledger = SettlementLedger(country="gb")
+    res = ledger.settle_taxable_trade("gb-red-10000", net_minor=10000, tax_account="vat_payable", rate_tier="reduced")
+    assert res.tax_minor == 500
+    assert res.gross_minor == 10500
+    assert ledger.trial_balance_net() == 0
+
+
+def test_gb_govuk_zero_rate_0_percent_and_invalid_tier_rejected():
+    """Official GOV.UK 0% zero-rated supply (children's clothes / food) and unknown rate_tier refusal.
+
+    source_url: https://www.gov.uk/vat-rates
+    """
+    ledger = SettlementLedger(country="gb")
+    res = ledger.settle_taxable_items("gb-zero-2500", [1500, 1000], tax_account="vat_payable", rate_tier="zero")
+    assert res.net_minor == 2500
+    assert res.tax_minor == 0
+    assert res.gross_minor == 2500
+    assert ledger.trial_balance_net() == 0
+    with pytest.raises(LedgerError, match="Unsupported VAT/GST rate_tier"):
+        ledger.settle_taxable_trade("gb-bad-tier", net_minor=1000, rate_tier="exempt_custom")
+
+
+def test_gb_govuk_vat_registration_90000_threshold_boundary():
+    """Official GOV.UK GBP 90,000 rolling 12-month VAT registration threshold & sources lock parity.
+
+    source_url: https://www.gov.uk/register-for-vat
+    """
+    ledger = SettlementLedger(country="gb")
+    assert ledger.requires_vat_registration(9_000_000) is False
+    assert ledger.requires_vat_registration(9_000_001) is True
+    with pytest.raises(LedgerError, match="non-negative integer"):
+        ledger.requires_vat_registration(-1)
+    lock_data = json.loads((Path(__file__).resolve().parent.parent / "sources.lock.json").read_text(encoding="utf-8"))
+    lock_ids = {s["rule_id"] for s in lock_data["sources"] if s["country"] == "gb"}
+    assert {"GB-VAT-REDUCED-RATE-005", "GB-VAT-ZERO-RATE-006", "GB-VAT-REGISTRATION-007"}.issubset(lock_ids)

@@ -71,6 +71,24 @@
       "rule_id": "GB-CREDIT-NOTE-004",
       "source_url": "https://www.gov.uk/guidance/vat-guide-notice-700",
       "checked_on": "2026-12-08"
+    },
+    {
+      "country": "gb",
+      "rule_id": "GB-VAT-REDUCED-RATE-005",
+      "source_url": "https://www.gov.uk/vat-rates",
+      "checked_on": "2026-12-11"
+    },
+    {
+      "country": "gb",
+      "rule_id": "GB-VAT-ZERO-RATE-006",
+      "source_url": "https://www.gov.uk/vat-rates",
+      "checked_on": "2026-12-11"
+    },
+    {
+      "country": "gb",
+      "rule_id": "GB-VAT-REGISTRATION-007",
+      "source_url": "https://www.gov.uk/register-for-vat",
+      "checked_on": "2026-12-11"
     }
   ]
 }

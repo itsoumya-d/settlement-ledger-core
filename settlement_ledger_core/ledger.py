@@ -90,7 +90,7 @@ def _extract_rule_values(pack: Dict[str, Any]) -> tuple[int, int, tuple[str, ...
     methods: tuple[str, ...] = ("subtotal",)
     for rule in pack.get("rules", []):
         vals = rule.get("values") or {}
-        if "rate_bps" in vals:
+        if "rate_bps" in vals and not vals.get("rate_tier"):
             rate_bps = int(vals["rate_bps"])
         if "max_simplified_total_minor" in vals:
             max_simplified = int(vals["max_simplified_total_minor"])
@@ -99,6 +99,18 @@ def _extract_rule_values(pack: Dict[str, Any]) -> tuple[int, int, tuple[str, ...
     if rate_bps is None or max_simplified is None:
         raise PackNotFoundError("Country rule pack is missing required rate or invoice threshold fields.")
     return rate_bps, max_simplified, methods
+
+
+def _extract_extended_rules(pack: Dict[str, Any], standard_bps: int) -> tuple[Dict[str, int], Optional[int]]:
+    tiers: Dict[str, int] = {"standard": standard_bps}
+    reg_threshold: Optional[int] = None
+    for rule in pack.get("rules", []):
+        vals = rule.get("values") or {}
+        if "rate_tier" in vals and "rate_bps" in vals:
+            tiers[str(vals["rate_tier"]).strip().lower()] = int(vals["rate_bps"])
+        if "registration_threshold_minor" in vals:
+            reg_threshold = int(vals["registration_threshold_minor"])
+    return tiers, reg_threshold
 
 
 def _resolve_timezone(timezone: Optional[str]) -> tuple[Any, str]:
@@ -162,6 +174,7 @@ class SettlementLedger:
         base_packs = packs_dir or DEFAULT_PACKS_DIR
         self.pack = load_country_pack(self.country, packs_dir=base_packs)
         self.rate_bps, self.max_simplified_total_minor, self.supported_methods = _extract_rule_values(self.pack)
+        self.rate_tiers, self.registration_threshold_minor = _extract_extended_rules(self.pack, self.rate_bps)
         self.timezone_name, self.stale_source_warnings = _check_source_freshness(
             self.country,
             self.pack,
@@ -204,6 +217,22 @@ class SettlementLedger:
         self._idempotency[idempotency_key] = (digest, list(lines))
         return digest
 
+    def _resolve_tier_bps(self, rate_tier: str) -> int:
+        key = rate_tier.strip().lower() if isinstance(rate_tier, str) else ""
+        if key not in self.rate_tiers:
+            raise LedgerError(
+                f"Unsupported VAT/GST rate_tier '{rate_tier}' for '{self.country}'. Supported: {sorted(self.rate_tiers)}."
+            )
+        return self.rate_tiers[key]
+
+    def requires_vat_registration(self, annual_taxable_turnover_minor: int) -> bool:
+        """Return True when rolling 12-month taxable turnover strictly exceeds the country VAT threshold."""
+        if self.registration_threshold_minor is None:
+            raise LedgerError(f"Registration threshold rule is not configured for '{self.country}'.")
+        if isinstance(annual_taxable_turnover_minor, bool) or not isinstance(annual_taxable_turnover_minor, int) or annual_taxable_turnover_minor < 0:
+            raise LedgerError("annual_taxable_turnover_minor must be a non-negative integer in minor units.")
+        return annual_taxable_turnover_minor > self.registration_threshold_minor
+
     def settle_taxable_trade(
         self,
         idempotency_key: str,
@@ -211,6 +240,7 @@ class SettlementLedger:
         clearing_account: str = "cash_clearing",
         revenue_account: str = "fee_revenue",
         tax_account: str = "tax_payable",
+        rate_tier: str = "standard",
     ) -> SettlementReceipt:
         """Calculates tax in integer minor units via active country pack and commits zero-sum legs."""
         if isinstance(net_minor, bool) or not isinstance(net_minor, int) or net_minor <= 0:
@@ -218,8 +248,9 @@ class SettlementLedger:
         if not isinstance(idempotency_key, str) or not idempotency_key.strip():
             raise LedgerError("idempotency_key must be a non-empty string.")
 
+        tier_bps = self._resolve_tier_bps(rate_tier)
         # Half-up integer minor-unit tax calculation (avoids IEEE-754 rounding drift).
-        tax_minor = (net_minor * self.rate_bps + 5000) // 10000
+        tax_minor = (net_minor * tier_bps + 5000) // 10000
         gross_minor = net_minor + tax_minor
         requires_full = gross_minor > self.max_simplified_total_minor
 
@@ -253,12 +284,14 @@ class SettlementLedger:
         clearing_account: str = "cash_clearing",
         revenue_account: str = "fee_revenue",
         tax_account: str = "tax_payable",
+        rate_tier: str = "standard",
     ) -> SettlementReceipt:
         """Calculates GST across line items using the chosen pack method and posts balanced legs."""
         if not item_nets_minor:
             raise LedgerError("item_nets_minor must be non-empty.")
         if method not in self.supported_methods:
             raise LedgerError(f"Unsupported tax method '{method}' for '{self.country}'. Supported: {self.supported_methods}.")
+        tier_bps = self._resolve_tier_bps(rate_tier)
         validated: List[int] = []
         for item in item_nets_minor:
             if isinstance(item, bool) or not isinstance(item, int) or item <= 0:
@@ -267,9 +300,9 @@ class SettlementLedger:
 
         net_minor = sum(validated)
         if method == "item_by_item":
-            tax_minor = sum((item * self.rate_bps + 5000) // 10000 for item in validated)
+            tax_minor = sum((item * tier_bps + 5000) // 10000 for item in validated)
         else:
-            tax_minor = (net_minor * self.rate_bps + 5000) // 10000
+            tax_minor = (net_minor * tier_bps + 5000) // 10000
         gross_minor = net_minor + tax_minor
         requires_full = gross_minor > self.max_simplified_total_minor
 
