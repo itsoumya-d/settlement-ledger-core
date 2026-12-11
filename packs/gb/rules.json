@@ -2,7 +2,7 @@
   "country": "gb",
   "currency": "GBP",
   "minor_unit_scale": 100,
-  "checked_on": "2026-12-08",
+  "checked_on": "2026-12-11",
   "rules": [
     {
       "id": "GB-VAT-RATE-001",
@@ -40,6 +40,35 @@
       },
       "source_url": "https://www.gov.uk/guidance/vat-guide-notice-700",
       "checked_on": "2026-12-08"
+    },
+    {
+      "id": "GB-VAT-REDUCED-RATE-005",
+      "what_it_decides": "UK reduced VAT rate (5% = 500 bps) for qualifying supplies such as domestic home energy and children's car seats",
+      "values": {
+        "rate_tier": "reduced",
+        "rate_bps": 500
+      },
+      "source_url": "https://www.gov.uk/vat-rates",
+      "checked_on": "2026-12-11"
+    },
+    {
+      "id": "GB-VAT-ZERO-RATE-006",
+      "what_it_decides": "UK zero VAT rate (0% = 0 bps) for zero-rated goods such as most food and children's clothing",
+      "values": {
+        "rate_tier": "zero",
+        "rate_bps": 0
+      },
+      "source_url": "https://www.gov.uk/vat-rates",
+      "checked_on": "2026-12-11"
+    },
+    {
+      "id": "GB-VAT-REGISTRATION-007",
+      "what_it_decides": "HMRC mandatory UK VAT registration rolling 12-month taxable turnover threshold (GBP 90,000 = 9,000,000 pence)",
+      "values": {
+        "registration_threshold_minor": 9000000
+      },
+      "source_url": "https://www.gov.uk/register-for-vat",
+      "checked_on": "2026-12-11"
     }
   ]
 }
