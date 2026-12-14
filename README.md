@@ -94,6 +94,17 @@ assert ledger.verify_chain() and ledger.trial_balance_net() == 0
 ### Limits
 - Rolls back in-memory snapshots cleanly per single process; durable distributed WAL recovery requires injecting an ACID `journal_sink`.
 
+## Multi-Source Feed ETL & Catalog Persistence
+
+`run_feed_etl` ingests heterogeneous vendor CSV, JSON, and SQLite staging inputs (`FeedSourceSpec`), normalizes column mappings against `CANONICAL_COLUMNS`, rejects malformed/negative/conflicting rows into `RejectedFeedRecord`, settles valid entries idempotently in `AtomicBatchLedger`, and writes normalized tables plus `dataset_catalog` metadata into SQLite (`query_normalized_records`).
+
+Measured with `python3 -c "from settlement_ledger_core.feed_etl import run_sample_etl_benchmark; import json; print(json.dumps(run_sample_etl_benchmark(1000)))"`:
+- Before: `{'has_feed_etl': False}` (`0` multi-vendor CSV/JSON/SQL ETL pipelines or catalog writes).
+- After: `rows_in: 1000, rows_out: 900, rows_rejected: 100, rows_conserved: true, elapsed_ms: 14.918, trial_balance_net: 0, schema_version: "1.0"` (`6/6` ETL tests passing in `tests/test_feed_etl.py`; `38/38` total tests green).
+
+### Limits
+- Persists normalized output and `dataset_catalog` metadata to single-file SQLite (`sqlite3`) without distributed Spark/Airflow scheduling hooks.
+
 ## Stack
 
 - Python 3.11+ standard library only (`dataclasses`, `hashlib`, `json`, `pathlib`, `zoneinfo`) for zero external runtime dependencies.

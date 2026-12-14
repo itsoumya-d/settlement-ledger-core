@@ -18,20 +18,38 @@ from .batch_journal import (
     ChainedBatchRecord,
     verify_journal_chain,
 )
+from .feed_etl import (
+    CANONICAL_COLUMNS,
+    DatasetCatalogEntry,
+    FeedETLError,
+    FeedETLReport,
+    FeedSourceSpec,
+    RejectedFeedRecord,
+    query_normalized_records,
+    run_feed_etl,
+)
 
 __all__ = [
     "AtomicBatchLedger",
     "BatchCommitResult",
     "BatchRiskLimitError",
     "BatchSinkError",
+    "CANONICAL_COLUMNS",
     "ChainedBatchRecord",
     "ConflictError",
+    "DatasetCatalogEntry",
+    "FeedETLError",
+    "FeedETLReport",
+    "FeedSourceSpec",
     "LedgerError",
     "PackNotFoundError",
     "PostingLine",
+    "RejectedFeedRecord",
     "SettlementLedger",
     "SettlementReceipt",
     "list_supported_countries",
     "load_country_pack",
+    "query_normalized_records",
+    "run_feed_etl",
     "verify_journal_chain",
 ]
