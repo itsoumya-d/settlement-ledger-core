@@ -28,6 +28,13 @@ from .feed_etl import (
     query_normalized_records,
     run_feed_etl,
 )
+from .verify_repair import (
+    LoopResult,
+    VerifyResult,
+    load_rubric,
+    repair_and_verify_loop,
+    verify_output,
+)
 
 __all__ = [
     "AtomicBatchLedger",

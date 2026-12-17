@@ -126,3 +126,22 @@ Measured with `python3 -c "from settlement_ledger_core.feed_etl import run_sampl
 
 Pairs `settlement-ledger-core`'s idempotent minor-unit `AtomicBatchLedger` with [`surface-karya`](https://github.com/itsoumya-d/surface-karya) UI envelope verification (`verify_output`, measured `129.5 ms`: `entry_count=2, trial_balance_net=0, verify_score=100`).
 Run from `surface-karya`: `python integrations/settlement-ledger-core/run_example.py --ledger-dir ../settlement-ledger-core`.
+
+## Verify-and-Repair Loop & Rubric Scoring
+
+`verify_output` and `repair_and_verify_loop` (`settlement_ledger_core/verify_repair.py`) score settlement receipts from `0` to `100` against [rubric.json](rubric.json) (`pass_threshold: 80`), mechanically fix format/missing-flag defects up to `3` rounds while appending one JSONL row per round, and leave non-mechanical arithmetic faults untouched in `needs_human_review`.
+
+| Check ID | Name | Weight | Threshold | Mechanical Repair |
+|---|---|---|---|---|
+| `VR-01` | `key_trimmed` | 15 | Non-empty stripped `idempotency_key` | Yes |
+| `VR-02` | `country_normalized` | 20 | Lowercase pack code (`sg`, `nl`, `gb`) | Yes |
+| `VR-03` | `flags_boolean_valid` | 20 | Explicit `deduplicated` & `requires_full_tax_invoice` booleans | Yes |
+| `VR-04` | `digest_hex64` | 20 | 64-char lowercase hex SHA-256 | Yes |
+| `VR-05` | `minor_unit_conservation` | 25 | Exact int minor units & `net_minor + tax_minor == gross_minor` | No (Human review) |
+
+Measured before vs. after (`python3 -m settlement_ledger_core.verify_repair`):
+- **Repairable fixture (`untrimmed key`, `"  SG "`, `None` flags, empty `digest`)**: `score_before: 25` -> **`score_after: 100`** (`passed: true`, `44 / 44` pytest suite passing in `0.40s`).
+- **Non-mechanical arithmetic mismatch (`gross_minor: 9999`)**: `score_before: 55` -> **`score_after: 75`** (`passed: false`, `needs_human_review: ["VR-05"]`, `gross_minor: 9999` untouched).
+
+### Limits
+- Repairs receipt formatting, default boolean flags, and normalized digest metadata only; minor-unit conservation mismatches are never guessed and always escalate for human sign-off.
