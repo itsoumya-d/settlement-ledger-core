@@ -1,0 +1,46 @@
+{
+  "version": "1.0",
+  "pass_threshold": 80,
+  "checks": [
+    {
+      "id": "VR-01",
+      "name": "key_trimmed",
+      "weight": 15,
+      "mechanical": true,
+      "threshold": "non-empty stripped idempotency_key string",
+      "description": "Idempotency key must be non-empty without leading/trailing whitespace."
+    },
+    {
+      "id": "VR-02",
+      "name": "country_normalized",
+      "weight": 20,
+      "mechanical": true,
+      "threshold": "lowercase supported pack code (sg, nl, gb)",
+      "description": "Country pack code must be stripped and lowercase."
+    },
+    {
+      "id": "VR-03",
+      "name": "flags_boolean_valid",
+      "weight": 20,
+      "mechanical": true,
+      "threshold": "deduplicated and requires_full_tax_invoice present as bool",
+      "description": "Boolean receipt flags must be explicitly set."
+    },
+    {
+      "id": "VR-04",
+      "name": "digest_hex64",
+      "weight": 20,
+      "mechanical": true,
+      "threshold": "64-char lowercase hex SHA-256",
+      "description": "Receipt digest must be normalized 64-char lowercase SHA-256 hex."
+    },
+    {
+      "id": "VR-05",
+      "name": "minor_unit_conservation",
+      "weight": 25,
+      "mechanical": false,
+      "threshold": "exact int minor units and net_minor + tax_minor == gross_minor",
+      "description": "Integer minor units must satisfy net + tax == gross; never guessed by repair."
+    }
+  ]
+}
